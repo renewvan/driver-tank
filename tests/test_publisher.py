@@ -81,3 +81,8 @@ def test_an_unchanged_value_is_skipped_until_the_heartbeat_or_a_reconnect(
 
     sent = [payload for t, payload, _ in publisher._client.published if t == topic]
     assert sent == ["1", "2", "2", "2"]
+
+
+def test_info_and_health_live_under_the_driver_kind() -> None:
+    assert INFO_TOPIC == "renewvan/driver/tank/info"
+    assert HEALTH_TOPIC == "renewvan/driver/tank/health"
