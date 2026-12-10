@@ -1,4 +1,4 @@
-"""Publish loop: ADC read -> calibration math -> renewvan/tank/<id>/<property>.
+"""Publish loop: ADC read -> calibration math -> renewvan/entity/tank/<id>/<property>.
 
 Field/topic shape per hub's schema/tank.schema.json and
 docs/authoring-a-driver.md: fluid_type/capacity_l published
@@ -101,12 +101,12 @@ class TankState:
 
 
 # This Driver's key: repo name minus `driver-`; equals manifest.json `driver` and the
-# `renewvan/tank/info` topic segment.
+# `renewvan/driver/tank/info` topic segment.
 DRIVER_KEY = "tank"
 
 
 def _topic(tank_id: str, prop: str) -> str:
-    return f"renewvan/tank/{tank_id}/{prop}"
+    return f"renewvan/entity/tank/{tank_id}/{prop}"
 
 
 def _ensure_state_dir() -> None:

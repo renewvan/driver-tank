@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 # An unchanged value is resent this often, so history keeps a point and a lost message heals.
 HEARTBEAT_S = 300.0
 
-HEALTH_TOPIC = "renewvan/tank/health"
-INFO_TOPIC = "renewvan/tank/info"
+HEALTH_TOPIC = "renewvan/driver/tank/health"
+INFO_TOPIC = "renewvan/driver/tank/info"
 
 
 class Publisher:

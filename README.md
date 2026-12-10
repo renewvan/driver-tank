@@ -25,10 +25,10 @@ publishing a versioned image.
 
 ## Topics published
 
-Retained, under `renewvan/tank/<fresh|grey>/`:
+Retained, under `renewvan/entity/tank/<fresh|grey>/`:
 
 **Identity fields** (published once at startup):
-- `driver` — string, the key of the Driver that publishes this tank: always `"tank"` (the `renewvan/tank/info` key). Lets a consumer attribute the instance to this Driver instead of guessing from `publishes`. Tank has no `name` property.
+- `driver` — string, the key of the Driver that publishes this tank: always `"tank"` (the `renewvan/driver/tank/info` key). Lets a consumer attribute the instance to this Driver instead of guessing from `publishes`. Tank has no `name` property.
 - `fluid_type` — string (e.g., `fresh_water`, `grey_water`)
 - `capacity_l` — number, liters (canonical unit; configured via `tank_capacity` + `volume_unit`)
 - `alarm_direction` — `low` / `high` (optional, only if alarm is configured per tank)
@@ -45,11 +45,11 @@ Retained, under `renewvan/tank/<fresh|grey>/`:
 - `temperature_c` — number, degrees Celsius (optional, only if an NTC temp channel is configured per tank)
 
 **Command topics** (unretained, for external control):
-- `renewvan/tank/<id>/last_inspected_at/set` — payload: JSON string, ISO-8601 timestamp (e.g., `"2026-09-29T14:32:05-04:00"`) or bare `YYYY-MM-DD` (e.g., `"2026-09-29"`, normalized to local midnight); driver validates and republishes to state topic on success
+- `renewvan/entity/tank/<id>/last_inspected_at/set` — payload: JSON string, ISO-8601 timestamp (e.g., `"2026-09-29T14:32:05-04:00"`) or bare `YYYY-MM-DD` (e.g., `"2026-09-29"`, normalized to local midnight); driver validates and republishes to state topic on success
 
 **Driver liveness** (not tank-keyed):
-- `renewvan/tank/health` — `online`/`offline` via MQTT LWT — deliberately 3 segments, not 4, so it can't be mistaken for a `tank` entity keyed by a fake `health`/`driver` id
-- `renewvan/tank/info` — one retained JSON message describing this Driver (see [Driver info](#driver-info)). Published on **every connect, immediately before `online`**, so a consumer that sees `online` always finds info already retained. It is **never cleared**: it stays retained when the driver goes offline or its last will fires, which is what lets a consumer say "offline, last seen vX".
+- `renewvan/driver/tank/health` — `online`/`offline` via MQTT LWT — under `renewvan/driver/`, so it can't be mistaken for a `tank` entity (hub ADR 0039)
+- `renewvan/driver/tank/info` — one retained JSON message describing this Driver (see [Driver info](#driver-info)). Published on **every connect, immediately before `online`**, so a consumer that sees `online` always finds info already retained. It is **never cleared**: it stays retained when the driver goes offline or its last will fires, which is what lets a consumer say "offline, last seen vX".
 
 Payload shapes match `hub`'s `schema/tank.schema.json` for entities and `hub`'s `schema/driver-info.schema.json` for info.
 

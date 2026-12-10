@@ -215,7 +215,7 @@ def test_handle_timestamp_set_command_accepts_bare_date_and_persists_normalized(
     assert (parsed.year, parsed.month, parsed.day) == (2020, 6, 15)
     assert parsed.tzinfo is not None
     assert publisher.published == [
-        ("renewvan/tank/fresh/last_full_at", json.dumps(tank_state.last_full_at))
+        ("renewvan/entity/tank/fresh/last_full_at", json.dumps(tank_state.last_full_at))
     ]
     # Single round-trip persistence check (not exhaustive file-format testing).
     assert driver_mod._load_state_field("fresh", "last_full_at") == tank_state.last_full_at
@@ -231,7 +231,7 @@ def test_handle_timestamp_set_command_accepts_full_timestamp(monkeypatch, tmp_pa
     value = "2020-06-15T08:30:00-04:00"
     _handle_timestamp_set_command(publisher, tank, tank_state, "last_empty_at", json.dumps(value))
     assert tank_state.last_empty_at == value
-    assert publisher.published == [("renewvan/tank/fresh/last_empty_at", json.dumps(value))]
+    assert publisher.published == [("renewvan/entity/tank/fresh/last_empty_at", json.dumps(value))]
 
 
 # --- state-file upgrade path (_migrate_timestamp_field) -------------------
@@ -383,7 +383,7 @@ def test_volume_since_full_l_survives_a_restart(monkeypatch, tmp_path):
     driver_mod.read_and_publish(publisher, adc, tank, post_restart_state, now=0.0)
 
     published = dict(publisher.published)
-    post_restart_volume = json.loads(published["renewvan/tank/fresh/volume_since_full_l"])
+    post_restart_volume = json.loads(published["renewvan/entity/tank/fresh/volume_since_full_l"])
     assert post_restart_volume == round(pre_restart_volume, 2)
 
 
@@ -412,7 +412,7 @@ def test_volume_since_full_l_is_zero_when_upgrading_without_an_anchor(monkeypatc
     driver_mod.read_and_publish(publisher, adc, tank, tank_state, now=0.0)
 
     published = dict(publisher.published)
-    assert json.loads(published["renewvan/tank/fresh/volume_since_full_l"]) == 0.0
+    assert json.loads(published["renewvan/entity/tank/fresh/volume_since_full_l"]) == 0.0
 
 
 # --- temperature publish/skip (ntc-temperature-sensor effort) -------------
@@ -459,16 +459,16 @@ def _read_with_temp(monkeypatch, adc) -> dict:
 def test_temperature_c_published_from_ntc_divider(monkeypatch):
     # Level sender on A0 (stubbed); NTC divider on A2 at mid-rail = 25.0 C.
     published = _read_with_temp(monkeypatch, _ChannelADC({0: 0.0, 2: 1.65}))
-    assert json.loads(published["renewvan/tank/fresh/temperature_c"]) == 25.0
+    assert json.loads(published["renewvan/entity/tank/fresh/temperature_c"]) == 25.0
 
 
 def test_open_ntc_skips_temperature_publish_but_not_level(monkeypatch):
     # Tap pegged at the rail = open thermistor: warn + skip temperature_c,
     # every other live field still publishes.
     published = _read_with_temp(monkeypatch, _ChannelADC({0: 0.0, 2: 3.3}))
-    assert "renewvan/tank/fresh/temperature_c" not in published
-    assert "renewvan/tank/fresh/level_pct" in published
-    assert "renewvan/tank/fresh/status" in published
+    assert "renewvan/entity/tank/fresh/temperature_c" not in published
+    assert "renewvan/entity/tank/fresh/level_pct" in published
+    assert "renewvan/entity/tank/fresh/status" in published
 
 
 def test_unconfigured_temp_channel_publishes_nothing_temperature(monkeypatch):
@@ -478,7 +478,7 @@ def test_unconfigured_temp_channel_publishes_nothing_temperature(monkeypatch):
     monkeypatch.setattr(Calibration, "read", lambda self, voltage: (70.0, Status.OK))
     publisher = _FakePublisher()
     driver_mod.read_and_publish(publisher, _FakeADC(0.0), make_tank(), TankState(), now=0.0)
-    assert "renewvan/tank/fresh/temperature_c" not in dict(publisher.published)
+    assert "renewvan/entity/tank/fresh/temperature_c" not in dict(publisher.published)
 
 
 def test_run_stamps_driver_version_env_into_published_info(monkeypatch) -> None:
@@ -515,7 +515,52 @@ def test_run_stamps_driver_version_env_into_published_info(monkeypatch) -> None:
         assert json.loads(captured["info"])["version"] == expected
 
 
-# --- driver attribution (renewvan/tank/<id>/driver) ------------------------
+def test_run_subscribes_timestamp_set_commands_under_the_entity_kind(monkeypatch, tmp_path):
+    import driver_tank.driver as driver
+    from driver_tank.config import load_config
+
+    topics: list[str] = []
+
+    class StopRun(Exception):
+        pass
+
+    class SpyPublisher(_FakePublisher):
+        def __init__(self, mqtt_config, info: str) -> None:
+            super().__init__()
+
+        def connect(self) -> None: ...
+        def disconnect(self) -> None: ...
+
+        def subscribe(self, topic: str, callback) -> None:
+            topics.append(topic)
+
+    class StubADC(_FakeADC):
+        def __init__(self, **_kw) -> None:
+            super().__init__(0.0)
+
+        def close(self) -> None: ...
+
+    def stop(_seconds: float) -> None:
+        raise StopRun
+
+    monkeypatch.setattr(driver, "_STATE_DIR", tmp_path)
+    monkeypatch.setattr(driver, "Publisher", SpyPublisher)
+    monkeypatch.setattr(driver, "ADS1115", StubADC)
+    monkeypatch.setattr(driver, "read_board_serial", lambda: None)
+    monkeypatch.setattr(driver.time, "sleep", stop)
+    try:
+        driver.run(load_config())
+    except StopRun:
+        pass
+
+    assert topics == [
+        f"renewvan/entity/tank/{tank_id}/{field}/set"
+        for tank_id in ("fresh", "grey")
+        for field in ("last_inspected_at", "last_full_at", "last_empty_at")
+    ]
+
+
+# --- driver attribution (renewvan/entity/tank/<id>/driver) ------------------------
 
 
 def test_publish_identity_names_the_owning_driver_for_every_tank():
@@ -527,10 +572,10 @@ def test_publish_identity_names_the_owning_driver_for_every_tank():
         driver_mod.publish_identity(publisher, replace(make_tank(), id=tank_id), TankState())
 
     published = dict(publisher.published)
-    assert json.loads(published["renewvan/tank/fresh/driver"]) == "tank"
-    assert json.loads(published["renewvan/tank/grey/driver"]) == "tank"
+    assert json.loads(published["renewvan/entity/tank/fresh/driver"]) == "tank"
+    assert json.loads(published["renewvan/entity/tank/grey/driver"]) == "tank"
     # Tank has no `name` property on the wire; only `driver` is added.
-    assert "renewvan/tank/fresh/name" not in published
+    assert "renewvan/entity/tank/fresh/name" not in published
 
 
 def test_driver_key_matches_manifest_and_info_topic():
@@ -539,7 +584,7 @@ def test_driver_key_matches_manifest_and_info_topic():
 
     manifest = json.loads((Path(driver_mod.__file__).parent.parent / "manifest.json").read_text())
     assert manifest["driver"] == driver_mod.DRIVER_KEY
-    assert INFO_TOPIC == f"renewvan/{driver_mod.DRIVER_KEY}/info"
+    assert INFO_TOPIC == f"renewvan/driver/{driver_mod.DRIVER_KEY}/info"
 
 
 # --- Level probes: Stepped level (hub ADR 0033) ------------------------------
@@ -610,52 +655,52 @@ def _probe_read(monkeypatch, tmp_path, tank, voltages, tank_state=None, excitati
 def test_probe_tank_publishes_mark_of_highest_wet_probe(monkeypatch, tmp_path):
     tank = make_probe_tank(33, 66, 100)
     pub, _ = _probe_read(monkeypatch, tmp_path, tank, {0: _WET_V, 1: _WET_V, 2: _DRY_V})
-    assert pub["renewvan/tank/grey/level_pct"] == 66.0
-    assert pub["renewvan/tank/grey/status"] == "ok"
+    assert pub["renewvan/entity/tank/grey/level_pct"] == 66.0
+    assert pub["renewvan/entity/tank/grey/status"] == "ok"
 
 
 def test_probe_tank_all_dry_is_zero_and_ok(monkeypatch, tmp_path):
     pub, _ = _probe_read(monkeypatch, tmp_path, make_probe_tank(100), {0: _DRY_V})
-    assert pub["renewvan/tank/grey/level_pct"] == 0.0
-    assert pub["renewvan/tank/grey/status"] == "ok"
+    assert pub["renewvan/entity/tank/grey/level_pct"] == 0.0
+    assert pub["renewvan/entity/tank/grey/status"] == "ok"
 
 
 def test_inconsistent_probes_stay_ok(monkeypatch, tmp_path):
     tank = make_probe_tank(33, 66)
     pub, _ = _probe_read(monkeypatch, tmp_path, tank, {0: _DRY_V, 1: _WET_V})
-    assert pub["renewvan/tank/grey/status"] == "ok"
-    assert pub["renewvan/tank/grey/level_pct"] == 66.0
+    assert pub["renewvan/entity/tank/grey/status"] == "ok"
+    assert pub["renewvan/entity/tank/grey/level_pct"] == 66.0
 
 
 def test_probe_tank_high_alarm_trips_when_full_probe_wet(monkeypatch, tmp_path):
     pub, _ = _probe_read(monkeypatch, tmp_path, make_probe_tank(100, alarm=True), {0: _WET_V})
-    assert pub["renewvan/tank/grey/alarm_state"] == "alarm"
+    assert pub["renewvan/entity/tank/grey/alarm_state"] == "alarm"
 
 
 def test_probe_tank_volumes_are_always_zero(monkeypatch, tmp_path):
     tank = make_probe_tank(100)
     state = TankState(level_pct_at_full_commit=100.0, level_pct_at_empty_commit=0.0)
     pub, _ = _probe_read(monkeypatch, tmp_path, tank, {0: _DRY_V}, tank_state=state)
-    assert pub["renewvan/tank/grey/volume_since_full_l"] == 0.0
-    assert pub["renewvan/tank/grey/volume_since_empty_l"] == 0.0
+    assert pub["renewvan/entity/tank/grey/volume_since_full_l"] == 0.0
+    assert pub["renewvan/entity/tank/grey/volume_since_empty_l"] == 0.0
 
 
 def test_probe_tank_full_latch_commits_when_full_probe_wet(monkeypatch, tmp_path):
     pub, state = _probe_read(monkeypatch, tmp_path, make_probe_tank(100), {0: _WET_V})
-    assert "renewvan/tank/grey/last_full_at" in pub
+    assert "renewvan/entity/tank/grey/last_full_at" in pub
     assert state.last_full_at is not None
 
 
 def test_probe_tank_never_latches_empty_without_a_probe_at_the_empty_mark(monkeypatch, tmp_path):
     pub, state = _probe_read(monkeypatch, tmp_path, make_probe_tank(100), {0: _DRY_V})
-    assert "renewvan/tank/grey/last_empty_at" not in pub
+    assert "renewvan/entity/tank/grey/last_empty_at" not in pub
     assert state.last_empty_at is None
 
 
 def test_probe_tank_latches_empty_when_lowest_probe_is_at_the_empty_mark(monkeypatch, tmp_path):
     tank = make_probe_tank(5, 100, empty_threshold_pct=5.0)
     pub, _ = _probe_read(monkeypatch, tmp_path, tank, {0: _DRY_V, 1: _DRY_V})
-    assert "renewvan/tank/grey/last_empty_at" in pub
+    assert "renewvan/entity/tank/grey/last_empty_at" in pub
 
 
 def test_probe_wet_state_is_remembered_for_hysteresis(monkeypatch, tmp_path):
@@ -663,7 +708,7 @@ def test_probe_wet_state_is_remembered_for_hysteresis(monkeypatch, tmp_path):
     between = 3.3 * 120_000 / (120_000 + 47_000)  # above wet_max, below dry_min
     state = TankState(probe_wet=[True])
     pub, state = _probe_read(monkeypatch, tmp_path, tank, {0: between}, tank_state=state)
-    assert pub["renewvan/tank/grey/level_pct"] == 100.0
+    assert pub["renewvan/entity/tank/grey/level_pct"] == 100.0
     assert state.probe_wet == [True]
 
 
@@ -690,7 +735,7 @@ def test_publish_identity_publishes_level_marks_for_probe_tank():
     publisher = _FakePublisher()
     driver_mod.publish_identity(publisher, make_probe_tank(33, 66, 100), TankState())
     published = dict(publisher.published)
-    assert json.loads(published["renewvan/tank/grey/level_marks_pct"]) == [33.0, 66.0, 100.0]
+    assert json.loads(published["renewvan/entity/tank/grey/level_marks_pct"]) == [33.0, 66.0, 100.0]
 
 
 def test_publish_identity_omits_level_marks_for_sender_tank():
@@ -698,4 +743,4 @@ def test_publish_identity_omits_level_marks_for_sender_tank():
 
     publisher = _FakePublisher()
     driver_mod.publish_identity(publisher, make_tank(), TankState())
-    assert "renewvan/tank/fresh/level_marks_pct" not in dict(publisher.published)
+    assert "renewvan/entity/tank/fresh/level_marks_pct" not in dict(publisher.published)
