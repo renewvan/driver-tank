@@ -64,3 +64,20 @@ def test_info_is_never_cleared_when_the_driver_goes_offline(publisher: Publisher
     assert client.published == [(HEALTH_TOPIC, "offline", True)]
     # the broker publishes the last will on an unclean death: offline on health only
     assert client.will == (HEALTH_TOPIC, "offline", True)
+
+
+def test_an_unchanged_value_is_skipped_until_the_heartbeat_or_a_reconnect(
+    publisher: Publisher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [0.0]
+    monkeypatch.setattr(publisher_module.time, "monotonic", lambda: now[0])
+    topic = "renewvan/x/1/value"
+    for value in ("1", "1", "1", "2"):
+        publisher.publish(topic, value)
+    now[0] = publisher_module.HEARTBEAT_S
+    publisher.publish(topic, "2")
+    connect(publisher)
+    publisher.publish(topic, "2")
+
+    sent = [payload for t, payload, _ in publisher._client.published if t == topic]
+    assert sent == ["1", "2", "2", "2"]
