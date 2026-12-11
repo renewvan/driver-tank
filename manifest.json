@@ -1,10 +1,9 @@
 {
   "driver": "tank",
   "product": "ADS1115 tank level sensors (senders, level probes)",
-  "source": "ADS1115 analog-to-digital converter over I2C",
   "publishes": [
     "tank"
   ],
   "manufacturer": "renewvan",
-  "homepage": "https://github.com/renewvan/driver-tank"
+  "source": "https://github.com/renewvan/driver-tank"
 }

@@ -273,7 +273,7 @@ values. Contract: `hub`'s `schema/driver-info.schema.json` (decision record:
 
 **`manifest.json`** (repo root) is the single source of the static fields:
 `driver` (`tank`, the topic key), `product`, `source`, `publishes`, and
-optional `manufacturer` / `homepage`. `version` and `board_serial` are
+optional `manufacturer`. `version` and `board_serial` are
 **forbidden** in it. The image build copies it beside the module
 (`driver_tank/manifest.json`); the driver reads that copy first and falls back
 to the repo-root file for a checkout run.

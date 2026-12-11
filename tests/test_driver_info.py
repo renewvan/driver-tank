@@ -6,10 +6,9 @@ from driver_tank.driver_info import build_info, read_board_serial
 MANIFEST = {
     "driver": "tank",
     "product": "Test product",
-    "source": "Test source",
     "publishes": ["tank"],
     "manufacturer": "Acme",
-    "homepage": "https://example.com/driver",
+    "source": "https://example.com/driver",
 }
 
 
