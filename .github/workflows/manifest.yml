@@ -9,6 +9,6 @@ on:
 jobs:
   manifest:
     # Same hub commit for the workflow and the schema it checks: bump both together.
-    uses: renewvan/hub/.github/workflows/manifest.yml@dae1ea89efabae05a2009699d2899248658d08e7
+    uses: renewvan/hub/.github/workflows/manifest.yml@856134174f0794615ef230b65fbd80534ac39720
     with:
-      hub-ref: dae1ea89efabae05a2009699d2899248658d08e7
+      hub-ref: 856134174f0794615ef230b65fbd80534ac39720
